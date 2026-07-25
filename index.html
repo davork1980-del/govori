@@ -1,0 +1,963 @@
+<!DOCTYPE html>
+<html lang="hr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#12202B">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="ikona-192.png">
+<link rel="icon" href="ikona-192.png">
+<title>Govori</title>
+<style>
+  :root{
+    --ink:#12202B;
+    --ink-soft:#42566A;
+    --page:#EDF1F4;
+    --card:#FFFFFF;
+    --line:#D4DCE3;
+    --c: #2D6A8E;           /* boja aktivne kategorije */
+    --tint: #E7EFF4;
+    --gap: 10px;
+    --btn-font: 20px;
+    --say-font: 34px;
+  }
+  html.krupno{ --btn-font: 25px; --say-font: 42px; }
+
+  *{ box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body{ height:100%; }
+  body{
+    margin:0;
+    background:var(--page);
+    color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+    display:flex; flex-direction:column;
+    overscroll-behavior:none;
+    user-select:none; -webkit-user-select:none;
+  }
+
+  /* ---------- traka s izgovorenom rečenicom ---------- */
+  .say{
+    background:var(--ink); color:#fff;
+    padding:calc(12px + env(safe-area-inset-top)) 14px 12px;
+    display:flex; align-items:center; gap:12px; min-height:96px;
+    box-shadow:0 2px 10px rgba(18,32,43,.18);
+    position:relative; z-index:5;
+  }
+  .say-text{
+    flex:1; font-size:var(--say-font); line-height:1.12; font-weight:700;
+    letter-spacing:-.01em; word-break:break-word;
+  }
+  .say-text.prazno{ font-size:17px; font-weight:500; color:#93A6B5; letter-spacing:0; }
+  .say-again{
+    flex:0 0 auto; width:62px; height:62px; border-radius:16px; border:0;
+    background:#24384A; color:#fff; font-size:26px; display:none;
+    align-items:center; justify-content:center;
+  }
+  .say-again.vidi{ display:flex; }
+  .say-again:active{ background:#31485D; }
+
+  /* ---------- kategorije ---------- */
+  .kategorije{
+    display:flex; gap:8px; overflow-x:auto; padding:10px 12px;
+    background:var(--card); border-bottom:1px solid var(--line);
+    scrollbar-width:none;
+  }
+  .kategorije::-webkit-scrollbar{ display:none; }
+  .kat{
+    flex:0 0 auto; border:2px solid var(--line); background:#fff; color:var(--ink-soft);
+    padding:9px 15px; border-radius:999px; font-size:16px; font-weight:650;
+    display:flex; align-items:center; gap:7px; white-space:nowrap;
+  }
+  .kat[aria-selected="true"]{ background:var(--kc); border-color:var(--kc); color:#fff; }
+
+  /* ---------- gumbi s riječima ---------- */
+  .ploca{
+    flex:1; overflow-y:auto; padding:var(--gap) var(--gap) 20px;
+    display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:var(--gap);
+    align-content:start;
+  }
+  .rijec{
+    background:var(--card); border:2px solid var(--line); border-bottom-width:5px;
+    border-radius:16px; padding:14px 10px; min-height:104px;
+    display:flex; flex-direction:column; align-items:center; justify-content:center; gap:7px;
+    font-size:var(--btn-font); font-weight:650; line-height:1.15; color:var(--ink);
+    text-align:center; word-break:break-word; position:relative;
+    border-color:var(--c); background:var(--tint);
+    transition:transform .06s ease;
+  }
+  .rijec .em{ font-size:32px; line-height:1; }
+  .rijec:active{ transform:scale(.965); background:var(--c); color:#fff; }
+  .rijec.hitna{ --c:#C22B2B; --tint:#FBE9E7; }
+  .brisi{
+    position:absolute; top:-8px; right:-8px; width:34px; height:34px; border-radius:50%;
+    background:#C22B2B; color:#fff; border:2px solid #fff; font-size:17px; font-weight:700;
+    display:none; align-items:center; justify-content:center;
+  }
+  .ploca.moje-ploca .brisi{ display:flex; }
+  .dodaj{ border-style:dashed; background:#fff; color:var(--ink-soft); }
+
+  .prazna-poruka{
+    grid-column:1/-1; padding:26px 16px; text-align:center; color:var(--ink-soft);
+    font-size:16px; line-height:1.5;
+  }
+
+  /* ---------- donja traka ---------- */
+  .alat{
+    display:flex; gap:8px; padding:8px 10px calc(8px + env(safe-area-inset-bottom));
+    background:var(--card); border-top:1px solid var(--line);
+  }
+  .alat button{
+    flex:1; border:2px solid var(--line); background:#fff; color:var(--ink-soft);
+    border-radius:13px; padding:11px 6px; font-size:13px; font-weight:650;
+    display:flex; flex-direction:column; align-items:center; gap:3px;
+  }
+  .alat button .i{ font-size:21px; line-height:1; }
+  .alat button:active{ background:var(--page); }
+  .alat button.on{ background:var(--ink); border-color:var(--ink); color:#fff; }
+
+  /* ---------- dijalozi ---------- */
+  .zastor{
+    position:fixed; inset:0; background:rgba(18,32,43,.55); z-index:20;
+    display:none; align-items:flex-end;
+  }
+  .zastor.vidi{ display:flex; }
+  .list{
+    background:var(--card); width:100%; border-radius:22px 22px 0 0;
+    padding:18px 18px calc(20px + env(safe-area-inset-bottom));
+    max-height:88vh; overflow-y:auto;
+  }
+  .list h2{ margin:0 0 14px; font-size:21px; }
+  .polje{ margin-bottom:16px; }
+  .polje label{ display:block; font-size:14px; font-weight:650; color:var(--ink-soft); margin-bottom:6px; }
+  .polje input[type=text], .polje select{
+    width:100%; padding:13px 12px; font-size:17px; border:2px solid var(--line);
+    border-radius:12px; background:#fff; color:var(--ink); font-family:inherit;
+  }
+  .polje input[type=range]{ width:100%; height:34px; }
+  .redak{ display:flex; gap:9px; }
+  .redak button{
+    flex:1; padding:14px; border-radius:13px; border:2px solid var(--line);
+    background:#fff; font-size:16px; font-weight:700; color:var(--ink); font-family:inherit;
+  }
+  .redak button.glavni{ background:var(--ink); border-color:var(--ink); color:#fff; }
+  .prekidac{ display:flex; align-items:center; justify-content:space-between; gap:12px;
+    padding:13px 0; border-top:1px solid var(--line); font-size:16px; font-weight:600; }
+  .prekidac button{
+    padding:9px 16px; border-radius:999px; border:2px solid var(--line); background:#fff;
+    font-size:15px; font-weight:700; font-family:inherit; color:var(--ink-soft); min-width:74px;
+  }
+  .prekidac button.on{ background:#1F7A5A; border-color:#1F7A5A; color:#fff; }
+  .napomena{ font-size:13.5px; line-height:1.5; color:var(--ink-soft); background:var(--page);
+    padding:12px 13px; border-radius:12px; margin-top:6px; }
+  .emoji-izbor{ display:flex; flex-wrap:wrap; gap:7px; }
+  .emoji-izbor button{
+    width:46px; height:46px; font-size:24px; border-radius:12px; border:2px solid var(--line);
+    background:#fff; display:flex; align-items:center; justify-content:center;
+  }
+  .emoji-izbor button.on{ border-color:var(--ink); background:var(--page); }
+
+  /* ---------- ekran za tipkanje ---------- */
+  .pisi{
+    position:fixed; inset:0; z-index:30; background:var(--page);
+    display:none; flex-direction:column;
+  }
+  .pisi.vidi{ display:flex; }
+  .pisi-vrh{
+    background:var(--ink); padding:calc(12px + env(safe-area-inset-top)) 12px 12px;
+  }
+  .pisi-unos{
+    width:100%; min-height:64px; background:#24384A; color:#fff; border:0; border-radius:14px;
+    padding:14px 16px; font-size:30px; font-weight:700; font-family:inherit; line-height:1.15;
+  }
+  .pisi-unos::placeholder{ color:#8FA3B3; font-weight:500; font-size:20px; }
+  .pisi-akcije{
+    display:flex; gap:8px; padding:9px 10px 2px;
+  }
+  .pisi-akcije button{
+    border:2px solid var(--line); background:#fff; color:var(--ink); border-radius:13px;
+    font-size:17px; font-weight:700; font-family:inherit; padding:11px 8px; min-height:52px;
+  }
+  #pisiReci{ flex:1; background:#1F7A5A; border-color:#1F7A5A; color:#fff; font-size:20px; }
+  #pisiBrisi{ flex:0 0 72px; font-size:24px; }
+  #pisiSve{ flex:0 0 84px; font-size:15px; }
+  .pisi-akcije button:active{ transform:scale(.97); }
+
+  .tipke{
+    flex:1; min-height:0; overflow:hidden; padding:8px 10px;
+    display:grid; grid-template-columns:repeat(5,1fr);
+    grid-auto-rows:minmax(0,1fr); gap:6px;
+  }
+  .tipke button{
+    background:#fff; border:2px solid var(--line); border-bottom-width:4px; border-radius:12px;
+    min-height:0; padding:0; font-size:clamp(17px, 5.4vw, 27px); font-weight:700;
+    color:var(--ink); font-family:inherit;
+    display:flex; align-items:center; justify-content:center;
+  }
+  .tipke button:active{ background:var(--ink); color:#fff; }
+  .tipke button.razmak{ grid-column:span 4; font-size:clamp(13px,3.6vw,17px); font-weight:650; color:var(--ink-soft); }
+  .tipke button.prebaci{ font-size:clamp(13px,3.6vw,17px); color:var(--ink-soft); }
+
+  .pisi-dno{
+    display:flex; gap:8px; padding:8px 12px calc(10px + env(safe-area-inset-bottom));
+    background:var(--card); border-top:1px solid var(--line);
+  }
+  .pisi-dno button{
+    flex:1; border:2px solid var(--line); background:#fff; color:var(--ink-soft);
+    border-radius:12px; padding:11px 6px; font-size:13px; font-weight:650; font-family:inherit;
+    display:flex; flex-direction:column; align-items:center; gap:3px; min-height:54px;
+    justify-content:center;
+  }
+  .pisi-dno button .i{ font-size:19px; line-height:1; }
+
+  /* ---------- ekran za dozivanje ---------- */
+  .zov-tijelo{
+    flex:1; overflow-y:auto; padding:12px; display:flex; flex-direction:column; gap:11px;
+  }
+  .zov-zvono{
+    min-height:104px; border:0; border-radius:18px; background:#C22B2B; color:#fff;
+    font-size:23px; font-weight:700; font-family:inherit; display:flex; flex-direction:column;
+    align-items:center; justify-content:center; gap:6px;
+  }
+  .zov-zvono .i{ font-size:34px; }
+  .zov-zvono:active{ background:#A82424; }
+  .zov-kartica{ background:#fff; border:2px solid var(--line); border-radius:16px; padding:12px; }
+  .zov-ime{ font-size:20px; font-weight:700; margin-bottom:10px; }
+  .zov-red{ display:flex; gap:8px; }
+  .zov-red a{
+    flex:1; text-decoration:none; text-align:center; padding:16px 8px; border-radius:13px;
+    font-size:18px; font-weight:700; border:2px solid var(--line); color:var(--ink);
+  }
+  .zov-tel{ background:#1F7A5A; border-color:#1F7A5A !important; color:#fff !important; }
+  .zov-sms{ background:#fff; border-color:#2D6A8E !important; color:#2D6A8E !important; }
+  .kontakt-red{
+    display:flex; align-items:center; gap:9px; padding:9px 0; border-bottom:1px solid var(--line);
+    font-size:16px;
+  }
+  .kontakt-red span{ flex:1; }
+  .kontakt-red button{
+    border:2px solid var(--line); background:#fff; border-radius:10px; padding:7px 12px;
+    font-size:15px; font-family:inherit; color:#C22B2B; font-weight:700;
+  }
+
+  @media (prefers-reduced-motion: reduce){ .rijec{ transition:none; } }
+</style>
+</head>
+<body>
+
+<div class="say">
+  <div class="say-text prazno" id="sayText">Dodirni riječ i telefon će je izgovoriti.</div>
+  <button class="say-again" id="sayAgain" aria-label="Ponovi">🔁</button>
+</div>
+
+<nav class="kategorije" id="kategorije" role="tablist"></nav>
+
+<main class="ploca" id="ploca" role="tabpanel"></main>
+
+<div class="alat">
+  <button id="btnPisi"><span class="i">⌨️</span>Piši</button>
+  <button id="btnZvono"><span class="i">🔔</span>Zovi</button>
+  <button id="btnStani"><span class="i">🤫</span>Stani</button>
+  <button id="btnPost"><span class="i">⚙️</span>Postavke</button>
+</div>
+
+<!-- ekran za dozivanje -->
+<div class="pisi" id="zovEkran">
+  <div class="pisi-vrh">
+    <div style="color:#fff; font-size:23px; font-weight:700">Dozovi nekoga</div>
+  </div>
+  <div class="zov-tijelo" id="zovTijelo"></div>
+  <div class="pisi-dno">
+    <button id="zovZatvori"><span class="i">←</span>Natrag</button>
+  </div>
+</div>
+
+<!-- dodavanje kontakta -->
+<div class="zastor" id="modalKontakt">
+  <div class="list">
+    <h2>Novi broj</h2>
+    <div class="polje">
+      <label for="kontIme">Ime</label>
+      <input type="text" id="kontIme" placeholder="npr. Ivan" autocomplete="off">
+    </div>
+    <div class="polje">
+      <label for="kontBroj">Broj telefona</label>
+      <input type="text" id="kontBroj" inputmode="tel" placeholder="npr. 0912345678" autocomplete="off">
+    </div>
+    <div class="polje">
+      <label for="kontPoruka">Tekst poruke koja se nudi</label>
+      <input type="text" id="kontPoruka" value="Trebam te, dođi molim te." autocomplete="off">
+    </div>
+    <div class="redak">
+      <button id="odustaniKontakt">Odustani</button>
+      <button class="glavni" id="spremiKontakt">Spremi</button>
+    </div>
+  </div>
+</div>
+
+<!-- ekran za tipkanje -->
+<div class="pisi" id="pisiEkran">
+  <div class="pisi-vrh">
+    <input type="text" id="pisiTekst" class="pisi-unos" placeholder="Napiši što želiš reći…"
+           readonly autocomplete="off" autocorrect="off" spellcheck="false">
+  </div>
+  <div class="pisi-akcije">
+    <button id="pisiReci">🔊 Izgovori</button>
+    <button id="pisiBrisi" aria-label="Obriši slovo">⌫</button>
+    <button id="pisiSve">Očisti</button>
+  </div>
+  <div class="tipke" id="tipke"></div>
+  <div class="pisi-dno">
+    <button id="pisiZatvori"><span class="i">←</span>Natrag</button>
+    <button id="pisiSpremi"><span class="i">➕</span>Spremi riječ</button>
+    <button id="pisiSustav"><span class="i">⌨️</span>Tipkovnica telefona</button>
+  </div>
+</div>
+
+<!-- dodavanje vlastite riječi -->
+<div class="zastor" id="modalDodaj">
+  <div class="list">
+    <h2>Nova riječ ili rečenica</h2>
+    <div class="polje">
+      <label for="novTekst">Što želiš da telefon izgovori</label>
+      <input type="text" id="novTekst" placeholder="npr. Zovi susjedu" autocomplete="off">
+    </div>
+    <div class="polje">
+      <label>Sličica</label>
+      <div class="emoji-izbor" id="emojiIzbor"></div>
+    </div>
+    <div class="redak">
+      <button id="odustaniDodaj">Odustani</button>
+      <button class="glavni" id="spremiDodaj">Spremi</button>
+    </div>
+  </div>
+</div>
+
+<!-- postavke -->
+<div class="zastor" id="modalPost">
+  <div class="list">
+    <h2>Postavke</h2>
+    <div class="polje">
+      <label for="izborGlasa">Glas</label>
+      <select id="izborGlasa"></select>
+      <div class="napomena" id="glasNapomena"></div>
+    </div>
+    <div class="prekidac" style="border-top:0">
+      <span>Traži ženski glas</span>
+      <button id="prekZenski">Uklj.</button>
+    </div>
+    <div class="polje" style="margin-top:14px">
+      <label for="brzina">Brzina govora</label>
+      <input type="range" id="brzina" min="0.5" max="1.3" step="0.05" value="0.92">
+    </div>
+    <div class="polje">
+      <label for="visina">Visina glasa</label>
+      <input type="range" id="visina" min="0.7" max="1.6" step="0.04" value="1.08">
+    </div>
+    <div class="prekidac">
+      <span>Krupna slova</span>
+      <button id="prekKrupno">Isklj.</button>
+    </div>
+    <div class="prekidac">
+      <span>Bluetooth zvučnik</span>
+      <button id="prekBt">Isklj.</button>
+    </div>
+    <div class="prekidac">
+      <span>Vibracija na dodir</span>
+      <button id="prekVibra">Uklj.</button>
+    </div>
+    <div class="prekidac" style="border-bottom:1px solid var(--line)">
+      <span>Kartica „Često”</span>
+      <button id="prekCesto">Uklj.</button>
+    </div>
+    <div class="polje" style="border-top:1px solid var(--line); padding-top:16px; margin-top:4px">
+      <label>Brojevi za dozivanje</label>
+      <div id="popisKontakata"></div>
+      <button id="dodajKontakt" style="width:100%; margin-top:10px; padding:13px; border-radius:12px;
+        border:2px dashed var(--line); background:#fff; font-size:16px; font-weight:700;
+        font-family:inherit; color:var(--ink)">➕ Dodaj broj</button>
+    </div>
+    <div class="redak" style="margin-top:16px">
+      <button id="zatvoriPost" class="glavni">Gotovo</button>
+    </div>
+    <div class="napomena" style="margin-top:14px">
+      Za trajni prečac: u pregledniku otvori izbornik ⋮ pa <b>Dodaj na početni zaslon</b>. Aplikacija tada radi i bez interneta.
+    </div>
+  </div>
+</div>
+
+<script>
+/* ---------------- spremanje (radi i ako je memorija blokirana) ---------------- */
+var mem = {};
+function spremi(k, v){
+  var s = JSON.stringify(v); mem[k] = s;
+  try { localStorage.setItem('govori_' + k, s); } catch(e){}
+}
+function ucitaj(k, zadano){
+  var s = null;
+  try { s = localStorage.getItem('govori_' + k); } catch(e){}
+  if (s === null) s = (k in mem) ? mem[k] : null;
+  if (s === null) return zadano;
+  try { return JSON.parse(s); } catch(e){ return zadano; }
+}
+
+/* ---------------- sadržaj ---------------- */
+var KATEGORIJE = [
+  { id:'hitno', ime:'Hitno', em:'🚨', boja:'#C22B2B', tint:'#FBE9E7', rijeci:[
+    ['Trebam pomoć, odmah!','🆘'], ['Hitno je','❗'], ['Zovi hitnu pomoć','🚑'],
+    ['Zovi liječnika','👨‍⚕️'], ['Ne mogu disati','😰'], ['Pala sam','⬇️'],
+    ['Jako me boli','😖'], ['Dođi brzo','🏃'], ['Ne mogu ustati','🛑']
+  ]},
+  { id:'osnovno', ime:'Osnovno', em:'💬', boja:'#2D6A8E', tint:'#E7EFF4', rijeci:[
+    ['Bok','👋'], ['Kako si?','🙂'], ['Dobro sam','👍'], ['Nisam dobro','😕'],
+    ['Da','✅'], ['Ne','❌'], ['Molim te','🙏'], ['Hvala','💛'],
+    ['Oprosti','😔'], ['Ne znam','🤷'], ['Čekaj malo','✋'], ['Dođi','👉'],
+    ['Pomozi mi','🤝'], ['Sve je u redu','😌'], ['Volim te','❤️'], ['Laku noć','🌙'],
+    ['Dobro jutro','☀️'], ['Doviđenja','🚪'], ['Ponovi, molim te','🔁'], ['Sad ne mogu','⏸️']
+  ]},
+  { id:'bol', ime:'Bol i zdravlje', em:'🩺', boja:'#9A4A6E', tint:'#F5E9EF', rijeci:[
+    ['Boli me trbuh','🫃'], ['Boli me glava','🤕'], ['Bole me noge','🦵'], ['Bole me leđa','🔙'],
+    ['Boli me grlo','😷'], ['Boli me zub','🦷'], ['Bole me prsa','💗'], ['Boli me ruka','💪'],
+    ['Boli me uho','👂'], ['Slabo mi je','😵'], ['Vrti mi se','🌀'], ['Muka mi je','🤢'],
+    ['Trebam lijek','💊'], ['Trebam kapi','💧'], ['Bolje mi je','🌤️'], ['Ne mogu spavati','😴'],
+    ['Umorna sam','🥱'], ['Izmjeri mi tlak','🩸'], ['Trebam k liječniku','🏥']
+  ]},
+  { id:'hrana', ime:'Hrana i piće', em:'🍽️', boja:'#1F7A5A', tint:'#E4F1EB', rijeci:[
+    ['Gladna sam','🍽️'], ['Žedna sam','🥤'], ['Molim vode','💧'], ['Molim kavu','☕'],
+    ['Molim čaj','🍵'], ['Molim sok','🧃'], ['Nešto slatko','🍰'], ['Voće, molim','🍎'],
+    ['Kruh','🍞'], ['Juha','🥣'], ['Doručak','🌅'], ['Ručak','🍲'], ['Večera','🌆'],
+    ['Još malo','➕'], ['Dosta je','🛑'], ['Sita sam','😌'], ['Ne želim jesti','🙅'],
+    ['Prevruće je','🔥'], ['Prehladno je','🧊'], ['Bez soli','🧂']
+  ]},
+  { id:'udobnost', ime:'Udobnost', em:'🛏️', boja:'#6A5AA8', tint:'#EBE8F5', rijeci:[
+    ['Hladno mi je','🥶'], ['Vruće mi je','🥵'], ['Pokrij me','🛌'], ['Otkrij me','🌬️'],
+    ['Namjesti mi jastuk','🛏️'], ['Pomozi mi ustati','⬆️'], ['Pomozi mi leći','⬇️'],
+    ['Želim sjediti','🪑'], ['Želim leći','😴'], ['Okreni me','🔄'], ['Otvori prozor','🪟'],
+    ['Zatvori prozor','🚪'], ['Upali svjetlo','💡'], ['Ugasi svjetlo','🌑'], ['Presvuci me','👕'],
+    ['Svrbi me','🖐️'], ['Trebam papuče','🥿'], ['Trebam deku','🧣']
+  ]},
+  { id:'kupaonica', ime:'Kupaonica', em:'🚿', boja:'#2B7C8C', tint:'#E4F0F2', rijeci:[
+    ['Trebam u WC','🚻'], ['Hitno trebam u WC','⏱️'], ['Trebam pomoć u kupaonici','🤝'],
+    ['Želim se istuširati','🚿'], ['Želim oprati ruke','🧼'], ['Oprati zube','🪥'],
+    ['Počešljaj me','💇'], ['Trebam ručnik','🧻'], ['Obrisati lice','🧽'], ['Gotova sam','✅']
+  ]},
+  { id:'dom', ime:'Doma i obitelj', em:'🏠', boja:'#8A6A1F', tint:'#F3EDDD', rijeci:[
+    ['Jesi li platio račun?','🧾'], ['Idemo u trgovinu?','🛒'], ['Trebamo kruha','🍞'],
+    ['Kad se vraćaš?','⏰'], ['Gdje su svi?','👀'], ['Nazovi ih','📞'], ['Netko je na vratima','🔔'],
+    ['Zaboravio si nešto','💭'], ['Sjedni sa mnom','🪑'], ['Idi se odmoriti','💤'],
+    ['Trebam mobitel','📱'], ['Napuni mi mobitel','🔌'], ['Trebam naočale','👓'],
+    ['Trebam daljinski','📺'], ['Odnesi smeće','🗑️'], ['Zalij cvijeće','🪴'], ['Nahrani psa','🐕']
+  ]},
+  { id:'dan', ime:'Aktivnosti', em:'🌳', boja:'#3F6C3A', tint:'#E8F0E6', rijeci:[
+    ['Idemo van','🚶'], ['Idemo u šetnju','🌳'], ['Želim na zrak','🌬️'], ['Sjedimo vani','☀️'],
+    ['Ostanimo doma','🏠'], ['Želim gledati TV','📺'], ['Pojačaj','🔊'], ['Utišaj','🔉'],
+    ['Promijeni program','📡'], ['Želim glazbu','🎵'], ['Želim čitati','📖'], ['Idemo u posjet','👨‍👩‍👧'],
+    ['Dosadno mi je','😐'], ['Želim mir','🤫'], ['Sretna sam','😊'], ['Tužna sam','😢'],
+    ['Ljuta sam','😠'], ['Nasmijao si me','😄']
+  ]}
+];
+
+var EMOJI_PONUDA = ['💬','👋','❤️','🙏','😊','😕','😖','🆘','💊','🍽️','🥤','☕','🚿','🚻','🛏️','🪑',
+  '📺','📱','📞','🏠','🌳','🚶','☀️','🌙','🧾','🛒','🐕','🎵','📖','👓','🔊','✅','❌','⏰','🧣','🪴'];
+
+/* ---------------- stanje ---------------- */
+var ZADANO = { brzina:0.92, visina:1.08, zenski:true, krupno:false, vibra:true, cesto:true, glas:'', bt:false };
+var post = ucitaj('postavke', {});
+for (var kl in ZADANO) if (!(kl in post)) post[kl] = ZADANO[kl];
+var moje = ucitaj('moje', []);
+var brojac = ucitaj('brojac', {});
+var aktivna = 'osnovno';
+var zadnji = '';
+var glasovi = [];
+
+/* ---------------- govor ---------------- */
+var audioCtx = null;
+function ucitajGlasove(){
+  if (!('speechSynthesis' in window)) return;
+  glasovi = window.speechSynthesis.getVoices() || [];
+  napuniIzborGlasa();
+}
+if ('speechSynthesis' in window){
+  ucitajGlasove();
+  window.speechSynthesis.onvoiceschanged = ucitajGlasove;
+  setTimeout(ucitajGlasove, 700);
+}
+/* prepoznavanje ženskog glasa po imenu — različiti uređaji imenuju ih različito */
+var ZENSKA_IMENA = ['female','žensk','zensk','woman','lana','gordana','ivana','ana','petra','marica',
+  'nikolina','sara','milica','maja','vesna','katarina','jelena','samantha','zira','karen','moira','tessa'];
+function jeZenski(g){
+  var n = ((g.name||'') + ' ' + (g.voiceURI||'')).toLowerCase();
+  if (n.indexOf('male') > -1 && n.indexOf('female') === -1) return false;
+  for (var i=0;i<ZENSKA_IMENA.length;i++) if (n.indexOf(ZENSKA_IMENA[i]) > -1) return true;
+  return false;
+}
+function odaberiIz(lista){
+  if (!lista.length) return null;
+  if (post.zenski){
+    for (var i=0;i<lista.length;i++) if (jeZenski(lista[i])) return lista[i];
+    for (var j=0;j<lista.length;j++){
+      var n = ((lista[j].name||'')).toLowerCase();
+      if (n.indexOf('male') === -1) return lista[j];
+    }
+  }
+  return lista[0];
+}
+function hrvatskiGlas(){
+  if (post.glas){
+    for (var i=0;i<glasovi.length;i++) if (glasovi[i].name === post.glas) return glasovi[i];
+  }
+  var hr = [], srodni = [];
+  for (var j=0;j<glasovi.length;j++){
+    var l = (glasovi[j].lang||'').toLowerCase();
+    if (l.indexOf('hr') === 0) hr.push(glasovi[j]);
+    else if (l.indexOf('sr')===0 || l.indexOf('bs')===0 || l.indexOf('sl')===0) srodni.push(glasovi[j]);
+  }
+  return odaberiIz(hr) || odaberiIz(srodni);
+}
+/* tihi ton — budi bluetooth vezu da ne "proguta" početak riječi
+   i sprječava da se zvučnik sam ugasi zbog tišine */
+function tihiTon(trajanje){
+  try{
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    var o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type = 'sine'; o.frequency.value = 180;
+    g.gain.value = 0.004;
+    o.connect(g); g.connect(audioCtx.destination);
+    o.start(); o.stop(audioCtx.currentTime + (trajanje || 0.2));
+  }catch(e){}
+}
+var btTajmer = null;
+function btOdrzavanje(){
+  if (btTajmer){ clearInterval(btTajmer); btTajmer = null; }
+  if (post.bt) btTajmer = setInterval(function(){ tihiTon(0.25); }, 15000);
+}
+
+function izgovori(tekst){
+  zadnji = tekst;
+  var el = document.getElementById('sayText');
+  el.textContent = tekst;
+  el.classList.remove('prazno');
+  document.getElementById('sayAgain').classList.add('vidi');
+  if (post.vibra && navigator.vibrate) { try{ navigator.vibrate(18); }catch(e){} }
+  if (!('speechSynthesis' in window)) return;
+  function reci(){
+    try{
+      window.speechSynthesis.cancel();
+      var u = new SpeechSynthesisUtterance(tekst);
+      u.lang = 'hr-HR';
+      u.rate = post.brzina;
+      u.pitch = post.visina;
+      u.volume = 1;
+      var g = hrvatskiGlas();
+      if (g){ u.voice = g; u.lang = g.lang; }
+      window.speechSynthesis.speak(u);
+    }catch(e){}
+  }
+  if (post.bt){ tihiTon(0.2); setTimeout(reci, 220); } else { reci(); }
+}
+
+/* zvono za dozivanje iz druge sobe */
+function zvono(){
+  try{
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    var t0 = audioCtx.currentTime;
+    for (var n=0; n<4; n++){
+      var o = audioCtx.createOscillator(), g = audioCtx.createGain();
+      o.type = 'sine';
+      o.frequency.setValueAtTime(n % 2 === 0 ? 988 : 740, t0 + n*0.34);
+      g.gain.setValueAtTime(0.0001, t0 + n*0.34);
+      g.gain.exponentialRampToValueAtTime(0.6, t0 + n*0.34 + 0.03);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + n*0.34 + 0.30);
+      o.connect(g); g.connect(audioCtx.destination);
+      o.start(t0 + n*0.34); o.stop(t0 + n*0.34 + 0.32);
+    }
+  }catch(e){}
+  if (post.vibra && navigator.vibrate){ try{ navigator.vibrate([200,120,200,120,200]); }catch(e){} }
+  var el = document.getElementById('sayText');
+  el.textContent = 'Zovem…';
+  el.classList.remove('prazno');
+}
+
+/* ---------------- crtanje ---------------- */
+function najcesce(){
+  var lista = [];
+  for (var t in brojac) if (brojac[t] > 1) lista.push([t, brojac[t]]);
+  lista.sort(function(a,b){ return b[1]-a[1]; });
+  return lista.slice(0,12).map(function(p){ return [p[0], emojiZa(p[0])]; });
+}
+function emojiZa(tekst){
+  for (var i=0;i<KATEGORIJE.length;i++)
+    for (var j=0;j<KATEGORIJE[i].rijeci.length;j++)
+      if (KATEGORIJE[i].rijeci[j][0] === tekst) return KATEGORIJE[i].rijeci[j][1];
+  for (var m=0;m<moje.length;m++) if (moje[m][0] === tekst) return moje[m][1];
+  return '💬';
+}
+function sveKartice(){
+  var k = [];
+  if (post.cesto) k.push({ id:'cesto', ime:'Često', em:'⭐', boja:'#5A6B7A', tint:'#E9EDF0' });
+  for (var i=0;i<KATEGORIJE.length;i++) k.push(KATEGORIJE[i]);
+  k.push({ id:'moje', ime:'Moje riječi', em:'➕', boja:'#4A4A55', tint:'#ECECEF' });
+  return k;
+}
+function nadjiKarticu(id){
+  var s = sveKartice();
+  for (var i=0;i<s.length;i++) if (s[i].id === id) return s[i];
+  return s[0];
+}
+
+function crtajKategorije(){
+  var n = document.getElementById('kategorije');
+  n.innerHTML = '';
+  sveKartice().forEach(function(k){
+    var b = document.createElement('button');
+    b.className = 'kat';
+    b.setAttribute('role','tab');
+    b.setAttribute('aria-selected', k.id === aktivna ? 'true' : 'false');
+    b.style.setProperty('--kc', k.boja);
+    b.innerHTML = '<span>' + k.em + '</span>' + k.ime;
+    b.onclick = function(){
+      aktivna = k.id;
+      crtajKategorije(); crtajPlocu();
+      document.getElementById('ploca').scrollTop = 0;
+      b.scrollIntoView({ inline:'center', block:'nearest', behavior:'smooth' });
+    };
+    n.appendChild(b);
+  });
+}
+
+function crtajPlocu(){
+  var k = nadjiKarticu(aktivna);
+  var p = document.getElementById('ploca');
+  p.innerHTML = '';
+  p.style.setProperty('--c', k.boja);
+  p.style.setProperty('--tint', k.tint);
+  p.classList.toggle('moje-ploca', k.id === 'moje');
+
+  var stavke;
+  if (k.id === 'cesto') stavke = najcesce();
+  else if (k.id === 'moje') stavke = moje.slice();
+  else stavke = k.rijeci;
+
+  if (!stavke.length){
+    var pr = document.createElement('div');
+    pr.className = 'prazna-poruka';
+    pr.textContent = (k.id === 'cesto')
+      ? 'Ovdje će se same skupljati riječi koje se najviše koriste.'
+      : 'Dodaj riječi koje ti trebaju, a nema ih na ostalim karticama.';
+    p.appendChild(pr);
+  }
+
+  stavke.forEach(function(r, idx){
+    var b = document.createElement('button');
+    b.className = 'rijec' + (k.id === 'hitno' ? ' hitna' : '');
+    b.innerHTML = '<span class="em">' + r[1] + '</span><span>' + r[0] + '</span>';
+    b.onclick = function(ev){
+      if (ev.target.classList.contains('brisi')) return;
+      brojac[r[0]] = (brojac[r[0]] || 0) + 1;
+      spremi('brojac', brojac);
+      izgovori(r[0]);
+    };
+    if (k.id === 'moje'){
+      var x = document.createElement('span');
+      x.className = 'brisi'; x.textContent = '✕';
+      x.onclick = function(ev){
+        ev.stopPropagation();
+        if (!confirm('Obrisati „' + r[0] + '”?')) return;
+        moje.splice(idx,1); spremi('moje', moje); crtajPlocu();
+      };
+      b.appendChild(x);
+    }
+    p.appendChild(b);
+  });
+
+  if (k.id === 'moje'){
+    var d = document.createElement('button');
+    d.className = 'rijec dodaj';
+    d.innerHTML = '<span class="em">➕</span><span>Dodaj riječ</span>';
+    d.onclick = otvoriDodaj;
+    p.appendChild(d);
+  }
+}
+
+/* ---------------- dodavanje ---------------- */
+var odabraniEmoji = '💬';
+function otvoriDodaj(){
+  odabraniEmoji = '💬';
+  document.getElementById('novTekst').value = '';
+  var ei = document.getElementById('emojiIzbor');
+  ei.innerHTML = '';
+  EMOJI_PONUDA.forEach(function(e){
+    var b = document.createElement('button');
+    b.textContent = e;
+    if (e === odabraniEmoji) b.className = 'on';
+    b.onclick = function(){
+      odabraniEmoji = e;
+      Array.prototype.forEach.call(ei.children, function(c){ c.className = ''; });
+      b.className = 'on';
+    };
+    ei.appendChild(b);
+  });
+  document.getElementById('modalDodaj').classList.add('vidi');
+  setTimeout(function(){ document.getElementById('novTekst').focus(); }, 120);
+}
+document.getElementById('odustaniDodaj').onclick = function(){
+  document.getElementById('modalDodaj').classList.remove('vidi');
+};
+document.getElementById('spremiDodaj').onclick = function(){
+  var t = document.getElementById('novTekst').value.trim();
+  if (!t) { document.getElementById('novTekst').focus(); return; }
+  moje.push([t, odabraniEmoji]);
+  spremi('moje', moje);
+  document.getElementById('modalDodaj').classList.remove('vidi');
+  aktivna = 'moje'; crtajKategorije(); crtajPlocu();
+};
+
+/* ---------------- postavke ---------------- */
+function napuniIzborGlasa(){
+  var s = document.getElementById('izborGlasa');
+  if (!s) return;
+  s.innerHTML = '';
+  var auto = document.createElement('option');
+  auto.value = ''; auto.textContent = 'Automatski (hrvatski ako postoji)';
+  s.appendChild(auto);
+  glasovi.forEach(function(g){
+    var o = document.createElement('option');
+    o.value = g.name; o.textContent = g.name + ' — ' + g.lang + (jeZenski(g) ? ' ♀' : '');
+    if (g.name === post.glas) o.selected = true;
+    s.appendChild(o);
+  });
+  var hrGlasovi = glasovi.filter(function(g){ return (g.lang||'').toLowerCase().indexOf('hr') === 0; });
+  var poruka;
+  if (!hrGlasovi.length){
+    poruka = 'Na uređaju nema hrvatskog glasa. Ugradi ga u Postavke telefona → Pristupačnost → Pretvaranje teksta u govor → jezik <b>Hrvatski</b> (preuzimanje glasa). Do tada će riječi biti izgovorene stranim glasom, ali tekst je uvijek velik i čitljiv na vrhu ekrana.';
+  } else if (hrGlasovi.some(jeZenski)){
+    poruka = 'Pronađen je hrvatski ženski glas.';
+  } else {
+    poruka = 'Hrvatski glas je pronađen, ali uređaj ne javlja je li ženski. Ako zvuči muško, probaj drugi glas s popisa ili podigni <b>visinu glasa</b> klizačem ispod.';
+  }
+  document.getElementById('glasNapomena').innerHTML = poruka;
+}
+function osvjeziPrekidace(){
+  var pk = document.getElementById('prekKrupno');
+  pk.textContent = post.krupno ? 'Uklj.' : 'Isklj.'; pk.className = post.krupno ? 'on' : '';
+  var pv = document.getElementById('prekVibra');
+  pv.textContent = post.vibra ? 'Uklj.' : 'Isklj.'; pv.className = post.vibra ? 'on' : '';
+  var pc = document.getElementById('prekCesto');
+  pc.textContent = post.cesto ? 'Uklj.' : 'Isklj.'; pc.className = post.cesto ? 'on' : '';
+  var pb2 = document.getElementById('prekBt');
+  pb2.textContent = post.bt ? 'Uklj.' : 'Isklj.'; pb2.className = post.bt ? 'on' : '';
+  var pz = document.getElementById('prekZenski');
+  pz.textContent = post.zenski ? 'Uklj.' : 'Isklj.'; pz.className = post.zenski ? 'on' : '';
+  document.documentElement.classList.toggle('krupno', !!post.krupno);
+  document.getElementById('brzina').value = post.brzina;
+  document.getElementById('visina').value = post.visina;
+}
+document.getElementById('btnPost').onclick = function(){
+  ucitajGlasove(); osvjeziPrekidace(); crtajPopisKontakata();
+  document.getElementById('modalPost').classList.add('vidi');
+};
+document.getElementById('zatvoriPost').onclick = function(){
+  document.getElementById('modalPost').classList.remove('vidi');
+};
+document.getElementById('prekKrupno').onclick = function(){ post.krupno = !post.krupno; spremi('postavke', post); osvjeziPrekidace(); };
+document.getElementById('prekBt').onclick = function(){
+  post.bt = !post.bt; spremi('postavke', post); osvjeziPrekidace(); btOdrzavanje();
+  if (post.bt) izgovori('Bluetooth način je uključen');
+};
+document.getElementById('prekVibra').onclick  = function(){ post.vibra  = !post.vibra;  spremi('postavke', post); osvjeziPrekidace(); };
+document.getElementById('prekCesto').onclick  = function(){ post.cesto  = !post.cesto;  spremi('postavke', post); osvjeziPrekidace();
+  if (!post.cesto && aktivna === 'cesto') aktivna = 'osnovno';
+  crtajKategorije(); crtajPlocu(); };
+document.getElementById('prekZenski').onclick = function(){
+  post.zenski = !post.zenski; post.glas = ''; spremi('postavke', post);
+  osvjeziPrekidace(); napuniIzborGlasa(); izgovori('Dobar dan, ovako zvučim');
+};
+document.getElementById('brzina').oninput = function(){ post.brzina = parseFloat(this.value); spremi('postavke', post); };
+document.getElementById('brzina').onchange = function(){ izgovori('Ovako zvuči brzina'); };
+document.getElementById('visina').oninput = function(){ post.visina = parseFloat(this.value); spremi('postavke', post); };
+document.getElementById('visina').onchange = function(){ izgovori('Ovako zvuči visina glasa'); };
+document.getElementById('izborGlasa').onchange = function(){
+  post.glas = this.value; spremi('postavke', post); izgovori('Dobar dan');
+};
+
+/* ---------------- donja traka ---------------- */
+document.getElementById('sayAgain').onclick = function(){ if (zadnji) izgovori(zadnji); };
+/* ---------------- dozivanje ---------------- */
+var kontakti = ucitaj('kontakti', []);
+var jeIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
+
+function smsVeza(k){
+  return 'sms:' + k.broj + (jeIOS ? '&' : '?') + 'body=' + encodeURIComponent(k.poruka || '');
+}
+function crtajZovEkran(){
+  var t = document.getElementById('zovTijelo');
+  t.innerHTML = '';
+  var z = document.createElement('button');
+  z.className = 'zov-zvono';
+  z.innerHTML = '<span class="i">🔔</span>Zvoni u kući';
+  z.onclick = zvono;
+  t.appendChild(z);
+
+  if (!kontakti.length){
+    var p = document.createElement('div');
+    p.className = 'napomena';
+    p.textContent = 'Brojevi se dodaju u Postavkama, pod „Brojevi za dozivanje”.';
+    t.appendChild(p);
+  }
+  kontakti.forEach(function(k){
+    var c = document.createElement('div');
+    c.className = 'zov-kartica';
+    c.innerHTML = '<div class="zov-ime">' + k.ime + '</div>' +
+      '<div class="zov-red">' +
+        '<a class="zov-tel" href="tel:' + k.broj + '">📞 Nazovi</a>' +
+        '<a class="zov-sms" href="' + smsVeza(k) + '">💬 Poruka</a>' +
+      '</div>';
+    t.appendChild(c);
+  });
+}
+document.getElementById('btnZvono').onclick = function(){
+  crtajZovEkran();
+  document.getElementById('zovEkran').classList.add('vidi');
+};
+document.getElementById('zovZatvori').onclick = function(){
+  document.getElementById('zovEkran').classList.remove('vidi');
+};
+
+function crtajPopisKontakata(){
+  var n = document.getElementById('popisKontakata');
+  n.innerHTML = '';
+  if (!kontakti.length){
+    n.innerHTML = '<div style="font-size:14px; color:var(--ink-soft); padding:6px 0">Još nema spremljenih brojeva.</div>';
+    return;
+  }
+  kontakti.forEach(function(k, i){
+    var r = document.createElement('div');
+    r.className = 'kontakt-red';
+    var s = document.createElement('span');
+    s.innerHTML = '<b>' + k.ime + '</b> — ' + k.broj;
+    var b = document.createElement('button');
+    b.textContent = 'Obriši';
+    b.onclick = function(){
+      if (!confirm('Obrisati ' + k.ime + '?')) return;
+      kontakti.splice(i,1); spremi('kontakti', kontakti); crtajPopisKontakata();
+    };
+    r.appendChild(s); r.appendChild(b);
+    n.appendChild(r);
+  });
+}
+document.getElementById('dodajKontakt').onclick = function(){
+  document.getElementById('kontIme').value = '';
+  document.getElementById('kontBroj').value = '';
+  document.getElementById('kontPoruka').value = 'Trebam te, dođi molim te.';
+  document.getElementById('modalKontakt').classList.add('vidi');
+};
+document.getElementById('odustaniKontakt').onclick = function(){
+  document.getElementById('modalKontakt').classList.remove('vidi');
+};
+document.getElementById('spremiKontakt').onclick = function(){
+  var ime = document.getElementById('kontIme').value.trim();
+  var broj = document.getElementById('kontBroj').value.replace(/[^\d+]/g,'');
+  if (!ime || !broj){ alert('Upiši ime i broj.'); return; }
+  kontakti.push({ ime:ime, broj:broj, poruka:document.getElementById('kontPoruka').value.trim() });
+  spremi('kontakti', kontakti);
+  document.getElementById('modalKontakt').classList.remove('vidi');
+  crtajPopisKontakata();
+};
+document.getElementById('btnStani').onclick = function(){
+  if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+};
+/* ---------------- ekran za tipkanje ---------------- */
+var SLOVA = ['A','B','C','Č','Ć','D','Đ','E','F','G','H','I','J','K','L','M','N','O','P','R',
+             'S','Š','T','U','V','Z','Ž','Q','W','Y'];
+var BROJEVI = ['1','2','3','4','5','6','7','8','9','0','.',',','?','!','-',
+               ':',';','"','(',')','/','%','€','@','+'];
+var brojcanik = false;
+var unos = document.getElementById('pisiTekst');
+
+function crtajTipke(){
+  var t = document.getElementById('tipke');
+  t.innerHTML = '';
+  var skup = brojcanik ? BROJEVI : SLOVA;
+  skup.forEach(function(z){
+    var b = document.createElement('button');
+    b.textContent = z;
+    b.onclick = function(){ upisi(z); };
+    t.appendChild(b);
+  });
+  var pb = document.createElement('button');
+  pb.className = 'prebaci';
+  pb.textContent = brojcanik ? 'ABC' : '123 ?!';
+  pb.onclick = function(){ brojcanik = !brojcanik; crtajTipke(); };
+  t.appendChild(pb);
+  var r = document.createElement('button');
+  r.className = 'razmak';
+  r.textContent = '␣  razmak';
+  r.onclick = function(){ upisi(' '); };
+  t.appendChild(r);
+}
+function upisi(z){
+  var v = unos.value;
+  var pocetak = (v.trim() === '' || /[.!?]\s$/.test(v));
+  unos.value = v + (pocetak ? z : z.toLowerCase());
+  if (post.vibra && navigator.vibrate){ try{ navigator.vibrate(12); }catch(e){} }
+}
+function otvoriPisanje(){
+  document.getElementById('pisiEkran').classList.add('vidi');
+  brojcanik = false; crtajTipke();
+}
+document.getElementById('btnPisi').onclick = otvoriPisanje;
+document.getElementById('pisiZatvori').onclick = function(){
+  document.getElementById('pisiEkran').classList.remove('vidi');
+};
+document.getElementById('pisiBrisi').onclick = function(){
+  unos.value = unos.value.slice(0, -1);
+  if (post.vibra && navigator.vibrate){ try{ navigator.vibrate(12); }catch(e){} }
+};
+document.getElementById('pisiSve').onclick = function(){ unos.value = ''; unos.focus(); };
+document.getElementById('pisiReci').onclick = function(){
+  var t = unos.value.trim();
+  if (t) izgovori(t);
+};
+document.getElementById('pisiSpremi').onclick = function(){
+  var t = unos.value.trim();
+  if (!t) return;
+  moje.push([t, '💬']);
+  spremi('moje', moje);
+  unos.value = '';
+  document.getElementById('pisiEkran').classList.remove('vidi');
+  aktivna = 'moje'; crtajKategorije(); crtajPlocu();
+};
+document.getElementById('pisiSustav').onclick = function(){
+  var t = document.getElementById('tipke');
+  var skriveno = t.style.display === 'none';
+  if (skriveno){
+    t.style.display = ''; unos.setAttribute('readonly',''); unos.blur();
+    this.lastChild.textContent = 'Tipkovnica telefona';
+  } else {
+    t.style.display = 'none'; unos.removeAttribute('readonly'); unos.focus();
+    this.lastChild.textContent = 'Velike tipke';
+  }
+};
+Array.prototype.forEach.call(document.querySelectorAll('.zastor'), function(z){
+  z.onclick = function(e){ if (e.target === z) z.classList.remove('vidi'); };
+});
+
+/* ---------------- instalacija / offline ---------------- */
+if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0){
+  window.addEventListener('load', function(){
+    try { navigator.serviceWorker.register('sw.js'); } catch(e){}
+  });
+}
+
+/* ---------------- start ---------------- */
+osvjeziPrekidace();
+btOdrzavanje();
+crtajKategorije();
+crtajPlocu();
+</script>
+</body>
+</html>
